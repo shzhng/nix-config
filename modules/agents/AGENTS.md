@@ -78,7 +78,7 @@ This file documents the CLI tools available in this environment to help coding a
 ## Aliases
 - `cat` -> `bat --paging=never`
 - `g` -> `git` (plus many git aliases like `ga`, `gc`, `gst`, etc.)
-- `rebuild` -> darwin-rebuild build+switch, pushing built paths to cachix (run from the nix-config repo)
+- `rebuild` -> darwin-rebuild build+switch, pushing built paths to cachix (builds the nix-config checkout or worktree you run it from, else the main checkout)
 
 ## herdr
 - When `$HERDR_TAB_ID` is set, this session is running inside a herdr pane
