@@ -261,7 +261,9 @@ in
 
   home = {
     packages = [
+      pkgs.antigravity-cli
       pkgs.ori
+      pkgs.pi
       pkgs.plannotator
       pkgs.plannotator-tui
     ];

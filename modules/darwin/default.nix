@@ -133,6 +133,7 @@
       "1password"
       # `op`; desktop-app integration unlocks it with Touch ID
       "1password-cli"
+      "antigravity"
       # Claude desktop app (includes Cowork)
       "claude"
       "cloudflare-warp"
@@ -146,6 +147,7 @@
       "karabiner-elements"
       "livebook"
       "microsoft-office"
+      "pi-roam"
       "slack"
       "tailscale-app"
       "zoom"
