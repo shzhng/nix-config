@@ -52,7 +52,8 @@ in
   # manage.
   home = {
     inherit username;
-    homeDirectory = if pkgs.stdenv.isDarwin then "/Users/${username}" else "/home/${username}";
+    homeDirectory =
+      if pkgs.stdenv.hostPlatform.isDarwin then "/Users/${username}" else "/home/${username}";
 
     # This value determines the Home Manager release that your configuration is
     # compatible with. This helps avoid breakage when a new Home Manager release
@@ -97,7 +98,7 @@ in
       cargo
       rustc
     ]
-    ++ lib.optional stdenv.isDarwin rebuild
+    ++ lib.optional stdenv.hostPlatform.isDarwin rebuild
     ++ fonts.fonts.packages;
 
   # Home Manager is pretty good at managing dotfiles. The primary way to manage
@@ -114,7 +115,7 @@ in
     #   org.gradle.daemon.idletimeout=3600000
     # '';
 
-    karabiner = pkgs.lib.mkIf pkgs.stdenv.isDarwin {
+    karabiner = pkgs.lib.mkIf pkgs.stdenv.hostPlatform.isDarwin {
       target = ".config/karabiner/karabiner.json";
       source = ./config/karabiner/karabiner.json;
       force = true; # Overwrite without backup to avoid .backup file conflicts
@@ -126,7 +127,7 @@ in
       text =
         let
           _1password-agent =
-            if pkgs.stdenv.isDarwin then
+            if pkgs.stdenv.hostPlatform.isDarwin then
               "~/Library/Group Containers/2BUA8C4S2C.com.1password/t/agent.sock"
             else
               "~/.1password/agent.sock";
