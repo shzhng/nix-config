@@ -134,6 +134,8 @@
       # `op`; desktop-app integration unlocks it with Touch ID
       "1password-cli"
       "antigravity"
+      # includes Codex (the standalone Codex app was merged into it)
+      "chatgpt"
       # Claude desktop app (includes Cowork)
       "claude"
       "cloudflare-warp"
