@@ -6,6 +6,12 @@ on:
     branches:
       - main
 
+# Superseded pushes to a PR cancel the in-flight run; pushes to main each get
+# their own group (keyed by sha) so every main commit is built and cached.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  cancel-in-progress: true
+
 # Notes on what is deliberately NOT here:
 # - `nix flake check` cannot run on macOS: evaluating the x86_64-linux
 #   homeConfigurations.shuo output triggers Linux-only import-from-derivation
@@ -43,10 +49,33 @@ jobs:
           - Shuos-MacBook-Pro
           - Shuos-MacBook-Pro-Lumaril
     steps:
+      # Depth 2 so a PR's merge commit has its first parent (the base branch
+      # tip) for the change detection below.
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 2
+
+      # PRs that only touch files outside the system closure skip the rest of
+      # the job. This is done per step rather than with a job-level `if` or
+      # `paths-ignore` so the required "Build Darwin System (<host>)" checks
+      # still report success instead of staying pending.
+      - name: Detect build-relevant changes
+        id: changes
+        run: |
+          if [ "$GITHUB_EVENT_NAME" != pull_request ]; then
+            echo "build=true" >> "$GITHUB_OUTPUT"
+          elif git diff --name-only HEAD^1 HEAD |
+            grep -vE '^(README\.md|AGENTS\.md|CLAUDE\.md|renovate\.json|\.github/workflows/update\.yml)$' |
+            grep -q .; then
+            echo "build=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "Only non-build files changed; skipping."
+            echo "build=false" >> "$GITHUB_OUTPUT"
+          fi
 
       - name: Install Nix
+        if: steps.changes.outputs.build == 'true'
         uses: DeterminateSystems/nix-installer-action@3138316df39ed29be04236d7ffc686fa525866aa # v23
         with:
           extra-conf: |
@@ -58,14 +87,59 @@ jobs:
       # Without CACHIX_AUTH_TOKEN (e.g. PRs from forks) the push is skipped
       # and the cache is still used read-only via the flake's nixConfig.
       - name: Setup Cachix
+        if: steps.changes.outputs.build == 'true'
         uses: cachix/cachix-action@982fc1dcbd6f7b2fc2fffb14df5755bd482f4a1d # v18
         with:
           name: shzhng
           authToken: "${{ secrets.CACHIX_AUTH_TOKEN }}"
 
-      - name: Build Darwin configuration
+      # ~/.cache/nix holds the fetcher/tarball caches for the github: flake
+      # inputs (notably the large homebrew-core/homebrew-cask taps), which
+      # evaluation otherwise downloads one at a time. Inputs Nix substitutes
+      # as store paths (e.g. nixpkgs) are not covered.
+      - name: Restore Nix fetcher cache
+        id: nix-cache
+        if: steps.changes.outputs.build == 'true'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/nix
+          key: nix-fetchers-${{ runner.os }}-${{ hashFiles('flake.lock') }}
+          restore-keys: nix-fetchers-${{ runner.os }}-
+
+      - name: Evaluate Darwin configuration
+        id: eval
+        if: steps.changes.outputs.build == 'true'
+        env:
+          HOST: ${{ matrix.host }}
         run: |
-          nix build .#darwinConfigurations.${{ matrix.host }}.system \
-            --no-link \
-            --print-build-logs \
-            --system aarch64-darwin
+          paths=$(nix eval --json ".#darwinConfigurations.$HOST.system" \
+            --apply 's: { drv = s.drvPath; out = s.outPath; }')
+          out=$(jq -r .out <<<"$paths")
+          echo "drv=$(jq -r .drv <<<"$paths")" >> "$GITHUB_OUTPUT"
+          echo "out=$out" >> "$GITHUB_OUTPUT"
+          # `nix build` of an already-cached system still downloads its whole
+          # ~3 GiB closure, so skip it when cachix already has the output
+          # (e.g. main after a squash merge, or a re-run).
+          if nix path-info --store https://shzhng.cachix.org "$out" >/dev/null 2>&1; then
+            echo "$out is already in cachix; skipping build."
+            echo "cached=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "cached=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      # Both hosts evaluate the same inputs, so one matrix leg saves.
+      - name: Save Nix fetcher cache
+        if: >-
+          steps.changes.outputs.build == 'true' &&
+          steps.nix-cache.outputs.cache-hit != 'true' &&
+          matrix.host == 'Shuos-MacBook-Pro'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/nix
+          key: ${{ steps.nix-cache.outputs.cache-primary-key }}
+
+      - name: Build Darwin configuration
+        if: steps.changes.outputs.build == 'true' && steps.eval.outputs.cached != 'true'
+        env:
+          DRV: ${{ steps.eval.outputs.drv }}
+        run: nix build "$DRV^*" --no-link --print-build-logs
