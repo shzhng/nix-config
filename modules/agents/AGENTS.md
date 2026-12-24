@@ -39,6 +39,7 @@ This file documents the CLI tools available in this environment to help coding a
 - `plannotator` - Browser-based plan/document review for coding agents (hooks Claude Code plan mode via its plugin; `plannotator annotate <file>`, `plannotator inbox`)
 - `plannotator-tui` - Terminal Markdown annotation for coding agents (powers the herdr-annotate plugin)
 - `lazygit` - Terminal UI for git commands
+- `delta` - Zed's Delta CLI (multiplayer agent threads on DeltaDB; app via the `zed-delta` cask). Not the git-delta diff pager, which is not installed
 - `node` - Node.js JavaScript runtime (version 18+)
 - `npm` - Node.js package manager
 - `kubectl` - Kubernetes command line tool
@@ -103,6 +104,5 @@ This file documents the CLI tools available in this environment to help coding a
 ## Notes
 - All tools are installed via Nix and available in PATH
 - Many tools have enhanced configurations
-- Delta is available for manual use: `git diff | delta`
 - Shell completions are automatically configured for zsh and fish
 - Prefer these modern alternatives over traditional tools when available
