@@ -106,11 +106,13 @@
           nixpkgs.overlays = [
             (_final: prev: {
               inherit (llm-agents.packages.${prev.stdenv.hostPlatform.system})
+                antigravity-cli
                 claude-code
                 codex
                 herdr
                 ori
                 opencode
+                pi
                 plannotator
                 plannotator-tui
                 ;

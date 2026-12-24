@@ -33,8 +33,10 @@ This file documents the CLI tools available in this environment to help coding a
 - `git-lfs` - Git Large File Storage (enabled via programs.git.lfs)
 - `gh` - GitHub CLI for interacting with GitHub from the command line
 - `herdr` - Agent multiplexer that lives in your terminal (configured via programs.herdr)
+- `agy` - Google Antigravity terminal agent CLI (`antigravity-cli` from llm-agents; the Antigravity desktop app is a homebrew cask)
 - `codex` - OpenAI Codex coding agent CLI (configured via programs.codex)
 - `opencode` - OpenCode coding agent CLI (configured via programs.opencode)
+- `pi` - Pi minimal terminal coding agent from Earendil (pi.dev; `pi` from llm-agents)
 - `ori` - OpenRouter's agent environment CLI (launches Claude Code, Codex, and other harnesses through OpenRouter, e.g. `ori claude --model <openrouter-model-id>`)
 - `plannotator` - Browser-based plan/document review for coding agents (hooks Claude Code plan mode via its plugin; `plannotator annotate <file>`, `plannotator inbox`)
 - `plannotator-tui` - Terminal Markdown annotation for coding agents (powers the herdr-annotate plugin)
