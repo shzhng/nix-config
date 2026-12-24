@@ -115,6 +115,18 @@
                 plannotator-tui
                 ;
             })
+            # flyctl's TestVersionWithoutHostname runs /usr/bin/sandbox-exec,
+            # which macOS refuses inside a Nix build ("sandbox_apply:
+            # Operation not permitted"). Append it to nixpkgs' existing
+            # -skip regex (go test honours only the last -skip flag). Drop
+            # once nixpkgs skips it.
+            (_final: prev: {
+              flyctl = prev.flyctl.overrideAttrs (old: {
+                checkFlags = map (
+                  f: if prev.lib.hasPrefix "-skip=" f then "${f}|TestVersionWithoutHostname" else f
+                ) old.checkFlags;
+              });
+            })
           ];
         }
         home-manager.darwinModules.home-manager
