@@ -7,11 +7,33 @@
 let
   fonts = import ./modules/fonts.nix { inherit pkgs; };
 
-  # The rebuild alias must reference the live checkout, not the flake's own
-  # store path (flakeSelf.outPath): that snapshot is frozen at the time the
-  # running generation was built, so an alias pointing at it rebuilds the old
-  # sources forever and never picks up new commits.
-  flakeRef = "~/git/shzhng/nix-config";
+  # Rebuild the system, pushing locally-built store paths to the personal
+  # cachix. post-build-hook mode only ever uploads paths *built* on this
+  # machine (never substituted downloads), so it cannot blow the quota.
+  # Requires one-time setup per machine:
+  #   cachix authtoken <token>
+  #   trusted-users = root shuo   (in /etc/nix/nix.custom.conf)
+  #
+  # Builds the nix-config checkout or worktree containing $PWD, else the main
+  # checkout. It must reference a live checkout, not the flake's own store
+  # path (flakeSelf.outPath): that snapshot is frozen at the time the running
+  # generation was built, so it rebuilds the old sources forever.
+  rebuild = pkgs.writeShellApplication {
+    name = "rebuild";
+    runtimeInputs = [ pkgs.git ];
+    text = ''
+      main="$HOME/git/shzhng/nix-config"
+      flake="$main"
+      if common=$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null) \
+        && [ "$common" -ef "$main/.git" ]; then
+        flake=$(git rev-parse --show-toplevel)
+      fi
+      echo "rebuild: $flake" >&2
+      cachix watch-exec --watch-mode post-build-hook shzhng -- \
+        darwin-rebuild build --flake "$flake" "$@"
+      sudo darwin-rebuild switch --flake "$flake" "$@"
+    '';
+  };
 in
 {
   # Note: nixpkgs.config is set in modules/darwin (allowUnfree) when using
@@ -30,7 +52,8 @@ in
   # manage.
   home = {
     inherit username;
-    homeDirectory = if pkgs.stdenv.isDarwin then "/Users/${username}" else "/home/${username}";
+    homeDirectory =
+      if pkgs.stdenv.hostPlatform.isDarwin then "/Users/${username}" else "/home/${username}";
 
     # This value determines the Home Manager release that your configuration is
     # compatible with. This helps avoid breakage when a new Home Manager release
@@ -75,6 +98,7 @@ in
       cargo
       rustc
     ]
+    ++ lib.optional stdenv.hostPlatform.isDarwin rebuild
     ++ fonts.fonts.packages;
 
   # Home Manager is pretty good at managing dotfiles. The primary way to manage
@@ -91,7 +115,7 @@ in
     #   org.gradle.daemon.idletimeout=3600000
     # '';
 
-    karabiner = pkgs.lib.mkIf pkgs.stdenv.isDarwin {
+    karabiner = pkgs.lib.mkIf pkgs.stdenv.hostPlatform.isDarwin {
       target = ".config/karabiner/karabiner.json";
       source = ./config/karabiner/karabiner.json;
       force = true; # Overwrite without backup to avoid .backup file conflicts
@@ -103,7 +127,7 @@ in
       text =
         let
           _1password-agent =
-            if pkgs.stdenv.isDarwin then
+            if pkgs.stdenv.hostPlatform.isDarwin then
               "~/Library/Group Containers/2BUA8C4S2C.com.1password/t/agent.sock"
             else
               "~/.1password/agent.sock";
@@ -136,16 +160,6 @@ in
   #
   home.sessionVariables = {
     # EDITOR = "emacs";
-  };
-
-  home.shellAliases = pkgs.lib.optionalAttrs pkgs.stdenv.isDarwin {
-    # Rebuild the system, pushing locally-built store paths to the personal
-    # cachix. post-build-hook mode only ever uploads paths *built* on this
-    # machine (never substituted downloads), so it cannot blow the quota.
-    # Requires one-time setup per machine:
-    #   cachix authtoken <token>
-    #   trusted-users = root shuo   (in /etc/nix/nix.custom.conf)
-    rebuild = "cachix watch-exec --watch-mode post-build-hook shzhng -- darwin-rebuild build --flake ${flakeRef} && sudo darwin-rebuild switch --flake ${flakeRef}";
   };
 
   catppuccin = {

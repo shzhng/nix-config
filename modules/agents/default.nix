@@ -3,37 +3,22 @@
 let
   agentContext = builtins.readFile ./AGENTS.md;
 
+  # plannotator's agent integrations ship in its source tree, pinned to the
+  # same release as the llm-agents binary so hooks and CLI never drift.
+  plannotatorSkills =
+    dir:
+    lib.genAttrs [
+      "plannotator-annotate"
+      "plannotator-inbox"
+      "plannotator-last"
+      "plannotator-review"
+    ] (name: "${pkgs.plannotator.src}/apps/skills/${dir}/${name}");
+
   agentSkills = {
     herdr = pkgs.runCommand "herdr-skill" { } ''
       ${pkgs.lib.getExe pkgs.herdr} --skill > $out
     '';
     nix-config-sync = ./skills/nix-config-sync;
-  };
-
-  # ori launches Claude Code against OpenRouter; its own harness now sets
-  # ANTHROPIC_DEFAULT_{SONNET,OPUS,HAIKU,FABLE}_MODEL to per-tier
-  # anthropic/claude-*-latest[1m] aliases. But Claude Code's auto-mode
-  # permission classifier pins those tier aliases instead of the main model
-  # setting, so with ori's defaults those classifier calls (~full context, a
-  # few output tokens, every turn) would silently route to paid Anthropic
-  # providers rather than the user's configured openrouter/auto main model.
-  # ori respects already-set values, so pre-setting these tiers to
-  # openrouter/auto here keeps every request on the configured route; scoping
-  # it to the ori wrapper (rather than home.sessionVariables) leaves direct
-  # `claude` runs against Anthropic untouched. --set-default still allows
-  # per-invocation overrides.
-  ori = pkgs.symlinkJoin {
-    name = "ori-openrouter";
-    paths = [ pkgs.ori ];
-    nativeBuildInputs = [ pkgs.makeWrapper ];
-    postBuild = ''
-      wrapProgram $out/bin/ori \
-        --set-default ANTHROPIC_DEFAULT_SONNET_MODEL openrouter/auto \
-        --set-default ANTHROPIC_DEFAULT_OPUS_MODEL openrouter/auto \
-        --set-default ANTHROPIC_DEFAULT_HAIKU_MODEL openrouter/auto \
-        --set-default ANTHROPIC_DEFAULT_FABLE_MODEL openrouter/auto
-    '';
-    inherit (pkgs.ori) meta;
   };
 
   # Claude Code status line, styled after the starship prompt (bold cyan
@@ -73,7 +58,10 @@ in
       enable = true;
       enableMcpIntegration = true;
       context = agentContext;
-      skills = agentSkills;
+      skills = agentSkills // plannotatorSkills "claude";
+      # plan-mode review: hooks ExitPlanMode/EnterPlanMode and calls the
+      # plannotator binary from home.packages
+      plugins.plannotator = "${pkgs.plannotator.src}/apps/hook";
     };
     # Codex config is layered: /etc/codex/config.toml (system) -> managed
     # -> $CODEX_HOME/config.toml (user) -> profile/project layers. The user
@@ -94,7 +82,9 @@ in
     codex = {
       enable = true;
       context = agentContext;
-      skills = agentSkills;
+      # plannotator's plan-review Stop hook lives in /etc/codex/config.toml
+      # (modules/darwin/default.nix)
+      skills = agentSkills // plannotatorSkills "core";
 
       profiles.openrouter = {
         model = "openrouter/auto";
@@ -132,16 +122,13 @@ in
       settings = {
         share = "disabled";
 
-        # oh-my-openagent (formerly oh-my-opencode): multi-agent harness
-        # plugin (Sisyphus orchestrator etc.), fetched from npm by opencode
-        # itself on startup. Its config lives in oh-my-openagent.jsonc (see
-        # xdg.configFile below), where every agent is routed through
-        # OpenRouter. One-time setup: `opencode auth login` -> OpenRouter.
-        plugin = [ "oh-my-openagent" ];
-
-        # default model for plain opencode agents (build/plan), also via
-        # OpenRouter to match the oh-my-openagent routing
+        # default model for opencode agents (build/plan), via OpenRouter.
+        # One-time setup: `opencode auth login` -> OpenRouter.
         model = "openrouter/openrouter/auto";
+
+        # plannotator's opencode plugin (plan review via the plannotator
+        # binary); the installer can't add it since opencode.json is managed
+        plugin = [ "@plannotator/opencode@latest" ];
 
         permission = {
           read = {
@@ -272,11 +259,14 @@ in
     };
   };
 
-  # oh-my-openagent discovers its user config at ~/.omo/omo.jsonc; it is
-  # linked into place directly because the opencode module does not manage it.
   home = {
-    file.".omo/omo.jsonc".source = ./oh-my-openagent.jsonc;
-    packages = [ ori ];
+    packages = [
+      pkgs.antigravity-cli
+      pkgs.ori
+      pkgs.pi
+      pkgs.plannotator
+      pkgs.plannotator-tui
+    ];
     activation = {
       herdrIntegrations = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
         for kind in claude codex opencode; do

@@ -65,6 +65,20 @@
       {
         approval_policy = "on-request";
         approvals_reviewer = "auto_review";
+        # plannotator plan review, as its installer would write into
+        # ~/.codex (hooks.json + features.hooks)
+        features.hooks = true;
+        hooks.Stop = [
+          {
+            hooks = [
+              {
+                type = "command";
+                command = lib.getExe pkgs.plannotator;
+                timeout = 345600;
+              }
+            ];
+          }
+        ];
       }
       // lib.optionalAttrs (config.home-manager.users.shuo.programs.mcp.servers != { }) {
         mcp_servers = lib.mapAttrs (
@@ -124,6 +138,11 @@
     # Shared casks only - machine-specific casks live in hosts/<hostname>/
     casks = [
       "1password"
+      # `op`; desktop-app integration unlocks it with Touch ID
+      "1password-cli"
+      "antigravity"
+      # includes Codex (the standalone Codex app was merged into it)
+      "chatgpt"
       # Claude desktop app (includes Cowork)
       "claude"
       "cloudflare-warp"
@@ -139,6 +158,7 @@
       "karabiner-elements"
       "livebook"
       "microsoft-office"
+      "pi-roam"
       "slack"
       "tailscale-app"
       "zoom"
@@ -280,4 +300,6 @@
 
   # Enable Touch ID for sudo, instead of entering password.
   security.pam.services.sudo_local.touchIdAuth = true;
+  # Reattach to the user session so Touch ID works under tmux/herdr.
+  security.pam.services.sudo_local.reattach = true;
 }

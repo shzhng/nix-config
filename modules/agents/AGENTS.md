@@ -33,9 +33,13 @@ This file documents the CLI tools available in this environment to help coding a
 - `git-lfs` - Git Large File Storage (enabled via programs.git.lfs)
 - `gh` - GitHub CLI for interacting with GitHub from the command line
 - `herdr` - Agent multiplexer that lives in your terminal (configured via programs.herdr)
+- `agy` - Google Antigravity terminal agent CLI (`antigravity-cli` from llm-agents; the Antigravity desktop app is a homebrew cask)
 - `codex` - OpenAI Codex coding agent CLI (configured via programs.codex)
 - `opencode` - OpenCode coding agent CLI (configured via programs.opencode)
-- `ori` - OpenRouter's agent environment CLI (launches Claude Code through OpenRouter; the nix wrapper defaults Claude Code's tier-alias env vars ANTHROPIC_DEFAULT_{SONNET,OPUS,HAIKU}_MODEL to openrouter/auto so background classifier calls stay on the configured route)
+- `pi` - Pi minimal terminal coding agent from Earendil (pi.dev; `pi` from llm-agents)
+- `ori` - OpenRouter's agent environment CLI (launches Claude Code, Codex, and other harnesses through OpenRouter, e.g. `ori claude --model <openrouter-model-id>`)
+- `plannotator` - Browser-based plan/document review for coding agents (hooks Claude Code plan mode via its plugin; `plannotator annotate <file>`, `plannotator inbox`)
+- `plannotator-tui` - Terminal Markdown annotation for coding agents (powers the herdr-annotate plugin)
 - `lazygit` - Terminal UI for git commands
 - `delta` - Zed's Delta CLI (multiplayer agent threads on DeltaDB; app via the `zed-delta` cask). Not the git-delta diff pager, which is not installed
 - `node` - Node.js JavaScript runtime (version 18+)
@@ -77,7 +81,7 @@ This file documents the CLI tools available in this environment to help coding a
 ## Aliases
 - `cat` -> `bat --paging=never`
 - `g` -> `git` (plus many git aliases like `ga`, `gc`, `gst`, etc.)
-- `rebuild` -> darwin-rebuild build+switch, pushing built paths to cachix (run from the nix-config repo)
+- `rebuild` -> darwin-rebuild build+switch, pushing built paths to cachix (builds the nix-config checkout or worktree you run it from, else the main checkout)
 
 ## herdr
 - When `$HERDR_TAB_ID` is set, this session is running inside a herdr pane
