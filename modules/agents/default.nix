@@ -259,16 +259,14 @@ in
 
           # MCP tool calls are permission-checked as "<server>_<tool>" against
           # a base catch-all allow rule, so without explicit entries they
-          # bypass every gate above — a prompt-injected chrome-devtools or
-          # playwright navigation or github write would run silently while the
-          # equivalent webfetch/bash command prompts. Gate the servers with
-          # side effects; context7/nixos/terraform-registry are read-only docs
-          # lookups and stay on the default allow (terraform_* is gated anyway
-          # since its toolset gains HCP write tools if `terraform login` is
-          # ever run).
+          # bypass every gate above — a prompt-injected chrome-devtools
+          # navigation or github write would run silently while the equivalent
+          # webfetch/bash command prompts. Gate the servers with side effects;
+          # context7/nixos/terraform-registry are read-only docs lookups and
+          # stay on the default allow (terraform_* is gated anyway since its
+          # toolset gains HCP write tools if `terraform login` is ever run).
           "chrome-devtools_*" = "ask";
           "github_*" = "ask";
-          "playwright_*" = "ask";
           "terraform_*" = "ask";
         };
       };
@@ -309,16 +307,6 @@ in
     # NixOS/nixpkgs packages plus NixOS, home-manager, and nix-darwin options
     # from live data (mcp-nixos)
     nixos.enable = true;
-    # browser automation / screenshots
-    playwright = {
-      enable = true;
-      # nixpkgs' build is binary-cached; mcp-servers-nix's overlay build is not
-      package = pkgs.playwright-mcp;
-      # reuse the homebrew-cask Chrome (auto-updating) instead of pulling a
-      # second, nixpkgs-pinned ~400MB Chrome into the store; Linux keeps the
-      # module's chromium default
-      executable = lib.mkIf pkgs.stdenv.hostPlatform.isDarwin "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
-    };
     # Terraform/OpenTofu registry and provider docs
     terraform.enable = true;
     github = {
