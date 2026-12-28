@@ -1,7 +1,13 @@
-{ pkgs, lib, ... }:
+{
+  config,
+  pkgs,
+  lib,
+  ...
+}:
 
 let
   agentContext = builtins.readFile ./AGENTS.md;
+  jsonFormat = pkgs.formats.json { };
 
   # plannotator's agent integrations ship in its source tree, pinned to the
   # same release as the llm-agents binary so hooks and CLI never drift.
@@ -20,6 +26,33 @@ let
     '';
     nix-config-sync = ./skills/nix-config-sync;
   };
+
+  piSkillFiles = {
+    ".pi/agent/skills/herdr/SKILL.md".source = agentSkills.herdr;
+    ".pi/agent/skills/nix-config-sync" = {
+      source = agentSkills.nix-config-sync;
+      recursive = true;
+    };
+  }
+  // lib.mapAttrs' (
+    name: source:
+    lib.nameValuePair ".pi/agent/skills/${name}" {
+      inherit source;
+      recursive = true;
+    }
+  ) (plannotatorSkills "core");
+
+  piMcpServers = lib.mapAttrs (
+    name: server:
+    lib.hm.mcp.transformMcpServer {
+      inherit server;
+      extraTransforms = [
+        lib.hm.mcp.addType
+        (lib.hm.mcp.wrapEnvFilesCommand { inherit pkgs name; })
+      ];
+      exclude = [ "serverUrl" ];
+    }
+  ) config.programs.mcp.servers;
 
   # Claude Code status line, styled after the starship prompt (bold cyan
   # directory, bold purple git branch) plus the model and context usage.
@@ -49,10 +82,30 @@ in
 {
   programs = {
     # Shared MCP server registry (~/.config/mcp/mcp.json). Servers are defined
-    # once in `mcp-servers.programs` below; claude-code and opencode consume it
-    # via enableMcpIntegration, codex via the /etc/codex/config.toml system
-    # layer (see the codex block below and modules/darwin/default.nix).
-    mcp.enable = true;
+    # once in `mcp-servers.programs` below; claude-code, opencode, and
+    # antigravity-cli consume it via enableMcpIntegration, codex via the
+    # /etc/codex/config.toml system layer (see the codex block below and
+    # modules/darwin/default.nix), and pi via ~/.pi/agent/mcp.json in home.file.
+    mcp = {
+      enable = true;
+      # chrome-devtools-mcp's --autoConnect and --executable-path flags are
+      # mutually exclusive; replace mcp-servers-nix's default --executable-path
+      # args so every harness attaches to the running personal Chrome instance
+      # (Chrome 144+, enabled once at chrome://inspect/#remote-debugging)
+      # instead of spawning a fresh isolated profile.
+      servers.chrome-devtools.args = lib.mkForce [ "--autoConnect" ];
+    };
+
+    # Antigravity CLI (`agy`) and desktop app share ~/.gemini/AGENTS.md and
+    # ~/.gemini/config/mcp_config.json. Leave `settings` unset so Home Manager
+    # does not touch ~/.gemini/antigravity-cli/settings.json (which agy writes
+    # at runtime for trustedWorkspaces and UI preferences).
+    antigravity-cli = {
+      enable = true;
+      enableMcpIntegration = true;
+      context.AGENTS = agentContext;
+      skills = agentSkills // plannotatorSkills "core";
+    };
 
     claude-code = {
       enable = true;
@@ -206,17 +259,31 @@ in
 
           # MCP tool calls are permission-checked as "<server>_<tool>" against
           # a base catch-all allow rule, so without explicit entries they
-          # bypass every gate above — a prompt-injected playwright navigation
-          # or github write would run silently while the equivalent
-          # webfetch/bash command prompts. Gate the servers with side effects;
-          # context7/nixos/terraform-registry are read-only docs lookups and
-          # stay on the default allow (terraform_* is gated anyway since its
-          # toolset gains HCP write tools if `terraform login` is ever run).
+          # bypass every gate above — a prompt-injected chrome-devtools or
+          # playwright navigation or github write would run silently while the
+          # equivalent webfetch/bash command prompts. Gate the servers with
+          # side effects; context7/nixos/terraform-registry are read-only docs
+          # lookups and stay on the default allow (terraform_* is gated anyway
+          # since its toolset gains HCP write tools if `terraform login` is
+          # ever run).
+          "chrome-devtools_*" = "ask";
           "github_*" = "ask";
           "playwright_*" = "ask";
           "terraform_*" = "ask";
         };
       };
+    };
+
+    # Pi (`pi` from llm-agents). Keep settings.json writable via mutableSettings
+    # so interactive /settings and model choices persist while Home Manager
+    # keeps the plannotator extension declared. Skills and ~/.pi/agent/mcp.json
+    # are wired in home.file below (no native HM options yet).
+    pi-coding-agent = {
+      enable = true;
+      package = pkgs.pi;
+      mutableSettings = true;
+      context = agentContext;
+      settings.packages = [ "npm:@plannotator/pi-extension" ];
     };
   };
 
@@ -225,6 +292,13 @@ in
   # (nixpkgs package via `command`, hosted via `url`, npm-only via
   # `command = "npx"` as a last resort).
   mcp-servers.programs = {
+    # live Chrome DevTools debugging & authenticated browsing against the
+    # running Chrome instance (args overridden to --autoConnect above)
+    chrome-devtools = {
+      enable = true;
+      # avoid evaluating Linux-only pkgs.google-chrome on Darwin
+      executable = lib.mkIf pkgs.stdenv.hostPlatform.isDarwin "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
+    };
     # up-to-date library documentation
     context7 = {
       enable = true;
@@ -261,15 +335,35 @@ in
 
   home = {
     packages = [
-      pkgs.antigravity-cli
       pkgs.ori
-      pkgs.pi
       pkgs.plannotator
       pkgs.plannotator-tui
     ];
+    file =
+      piSkillFiles
+      // {
+        # Antigravity CLI writes skills to ~/.gemini/antigravity-cli/skills/,
+        # which Antigravity App doesn't scan by default. Register it via the
+        # global skills manifest so the desktop app shares the same skills
+        # (Antigravity deduplicates by resolved path, so CLI won't double-load).
+        ".gemini/config/skills.json".source = jsonFormat.generate "antigravity-skills.json" {
+          entries = [
+            { path = "~/.gemini/antigravity-cli/skills"; }
+          ];
+        };
+      }
+      // lib.optionalAttrs (config.programs.mcp.enable && config.programs.mcp.servers != { }) {
+        # Home Manager's pi-coding-agent module has no enableMcpIntegration yet,
+        # so mirror the shared programs.mcp.servers registry into Pi's global
+        # ~/.pi/agent/mcp.json.
+        ".pi/agent/mcp.json".source = jsonFormat.generate "pi-mcp.json" {
+          "$schema" = "https://pi.dev/schemas/mcp.schema.json";
+          mcpServers = piMcpServers;
+        };
+      };
     activation = {
       herdrIntegrations = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
-        for kind in claude codex opencode; do
+        for kind in antigravity-cli claude codex opencode pi; do
           run ${lib.getExe pkgs.herdr} integration install "''$kind" || true
         done
       '';

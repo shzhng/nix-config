@@ -33,10 +33,10 @@ This file documents the CLI tools available in this environment to help coding a
 - `git-lfs` - Git Large File Storage (enabled via programs.git.lfs)
 - `gh` - GitHub CLI for interacting with GitHub from the command line
 - `herdr` - Agent multiplexer that lives in your terminal (configured via programs.herdr)
-- `agy` - Google Antigravity terminal agent CLI (`antigravity-cli` from llm-agents; the Antigravity desktop app is a homebrew cask)
+- `agy` - Google Antigravity terminal agent CLI (`antigravity-cli` from llm-agents, configured via programs.antigravity-cli; the Antigravity desktop app is a homebrew cask)
 - `codex` - OpenAI Codex coding agent CLI (configured via programs.codex)
 - `opencode` - OpenCode coding agent CLI (configured via programs.opencode)
-- `pi` - Pi minimal terminal coding agent from Earendil (pi.dev; `pi` from llm-agents)
+- `pi` - Pi minimal terminal coding agent from Earendil (pi.dev; `pi` from llm-agents, configured via programs.pi-coding-agent)
 - `ori` - OpenRouter's agent environment CLI (launches Claude Code, Codex, and other harnesses through OpenRouter, e.g. `ori claude --model <openrouter-model-id>`)
 - `plannotator` - Browser-based plan/document review for coding agents (hooks Claude Code plan mode via its plugin; `plannotator annotate <file>`, `plannotator inbox`)
 - `plannotator-tui` - Terminal Markdown annotation for coding agents (powers the herdr-annotate plugin)
@@ -87,11 +87,11 @@ This file documents the CLI tools available in this environment to help coding a
 - At the start of a task, rename the tab to a short 2-4 word label for the task: `herdr tab rename "$HERDR_TAB_ID" "<label>"`; update it if the task changes significantly
 
 ## MCP Servers
-- MCP servers are managed declaratively in nix-config (`modules/agents/default.nix`, `mcp-servers.programs` / `programs.mcp.servers`) and shared by Claude Code, Codex, and OpenCode
+- MCP servers are managed declaratively in nix-config (`modules/agents/default.nix`, `mcp-servers.programs` / `programs.mcp.servers`) and shared by Claude Code, Codex, OpenCode, Antigravity (CLI and App via `~/.gemini/config/mcp_config.json`), and Pi (via `~/.pi/agent/mcp.json`)
 - Codex consumes the registry via the `/etc/codex/config.toml` system layer (`modules/darwin/default.nix`) rather than `programs.codex.enableMcpIntegration`, so that `~/.codex/config.toml` stays a real writable file for Codex's trust decisions. Do not re-enable `enableMcpIntegration` on the `codex` HM module without also keeping the user config.toml writable.
-- Currently configured: `context7` (library docs), `nixos` (nixpkgs/NixOS/home-manager/nix-darwin packages and options), `playwright` (browser automation via nix-provided Chrome), `terraform` (Terraform/OpenTofu registry docs), `github` (GitHub API)
+- Currently configured: `chrome-devtools` (Chrome DevTools MCP with `--autoConnect` against the running personal Chrome instance; requires remote debugging enabled once at `chrome://inspect/#remote-debugging`), `context7` (library docs), `nixos` (nixpkgs/NixOS/home-manager/nix-darwin packages and options), `playwright` (isolated browser automation via Chrome), `terraform` (Terraform/OpenTofu registry docs), `github` (GitHub API)
 - The github server's wrapper runs `gh auth token` itself at spawn (managed config, requires `gh auth login` once); this does not exempt agents from the rule above against running it
-- Do not add MCP servers imperatively (`claude mcp add`, editing harness config files); edit nix-config instead
+- Do not add MCP servers imperatively (`claude mcp add`, `agy mcp add`, `pi mcp add`, editing harness config files); edit nix-config instead
 
 ## Per-repo Agent Docs
 - Repo-level agent instructions go in `AGENTS.md`; `CLAUDE.md` is a regular file containing only `@AGENTS.md` (Claude Code import), never a symlink or a copy
