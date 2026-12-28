@@ -158,6 +158,11 @@ in
       context = agentContext;
       skills = agentSkills;
 
+      # herdr's OpenCode V2 plugin. Its installer (herdrIntegrations below)
+      # writes ./herdr-opencode but can't register it, since cli.json is a
+      # read-only store link; with the entry present it leaves the file alone.
+      cli.plugins = [ "./herdr-opencode" ];
+
       # Security hardening. Permission rules are matched with the LAST
       # matching rule winning, and the merged ruleset is built as
       # [ built-in defaults, agent overrides, user config ], so everything
@@ -350,7 +355,9 @@ in
         };
       };
     activation = {
-      herdrIntegrations = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
+      # after linkGeneration: the opencode installer needs the managed cli.json
+      # (with its herdr plugin entry) already in place
+      herdrIntegrations = lib.hm.dag.entryAfter [ "linkGeneration" ] ''
         for kind in antigravity-cli claude codex opencode pi; do
           run ${lib.getExe pkgs.herdr} integration install "''$kind" || true
         done
