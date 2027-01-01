@@ -84,6 +84,9 @@ in
       kubernetes-helm
       opentofu
       cf-terraforming
+      # /usr/bin/python3 is an xcrun shim that fails inside nix dev shells (they
+      # point DEVELOPER_DIR at an SDK without python), breaking herdr's hooks
+      python3
 
       # Utils
       certbot

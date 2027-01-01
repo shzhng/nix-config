@@ -44,6 +44,7 @@ This file documents the CLI tools available in this environment to help coding a
 - `delta` - Zed's Delta CLI (multiplayer agent threads on DeltaDB; app via the `zed-delta` cask). Not the git-delta diff pager, which is not installed
 - `node` - Node.js JavaScript runtime (version 18+)
 - `npm` - Node.js package manager
+- `python3` - Python 3 interpreter (Macs; use `uv` for packages and project environments)
 - `kubectl` - Kubernetes command line tool
 - `helm` - Kubernetes package manager
 - `opentofu` - Infrastructure as code tool
